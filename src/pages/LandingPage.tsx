@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ShieldCheck, Wallet, CalendarCheck, ArrowRight, Star, BadgeCheck } from 'lucide-react'
+import { ShieldCheck, Wallet, CalendarCheck, ArrowRight, Star, BadgeCheck, Search } from 'lucide-react'
 import { useCatalogs } from '@/hooks/useCatalogs'
 import { useProviderDirectory } from '@/hooks/useProviders'
 import { CategoryIcon } from '@/components/shared/CategoryIcon'
