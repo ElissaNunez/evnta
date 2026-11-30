@@ -60,7 +60,12 @@ export async function createQuote(input: {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error('Sesión no disponible')
 
-  const { data: qreq } = await supabase.from('quote_requests').select('id, event_id, provider_id, client_id').eq('id', input.quote_request_id).single()
+    const { data: qreq } = await supabase
+  .from('quote_requests')
+  .select('id, event_id, provider_id, client_id, status')
+  .eq('id', input.quote_request_id)
+  .single()
+
   if (!qreq) throw new Error('Solicitud no encontrada')
   if (qreq.status !== 'pending' && qreq.status !== 'quoted') throw new Error('La solicitud ya fue respondida')
 
