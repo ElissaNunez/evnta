@@ -14,6 +14,8 @@ const quoteSelect = `
   provider:providers(business_name, logo_url, is_verified)
 `
 
+const quoteNestedSelect = quoteSelect.replace(/,\s*provider:providers\([^)]*\)/, '')
+
 export async function requestQuote(input: { event_id: string; provider_id: string; message?: string }): Promise<void> {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error('Sesión no disponible')
@@ -26,11 +28,11 @@ export async function requestQuote(input: { event_id: string; provider_id: strin
 export async function getEventQuoteRequests(eventId: string): Promise<QuoteRequestRow[]> {
   const { data, error } = await supabase
     .from('quote_requests')
-    .select(`${qreqSelect}, quotes:${quoteSelect.replace(/,\s*provider:providers\([^)]*\)/, '')}`)
+    .select(`${qreqSelect}, quotes(${quoteNestedSelect})`)
     .eq('event_id', eventId)
     .order('created_at', { ascending: false })
   if (error) throw error
-  return data as QuoteRequestRow[]
+  return data as unknown as QuoteRequestRow[]
 }
 
 export async function getMyQuoteRequestsAsProvider(): Promise<QuoteRequestRow[]> {
@@ -40,11 +42,11 @@ export async function getMyQuoteRequestsAsProvider(): Promise<QuoteRequestRow[]>
   if (!provider) return []
   const { data, error } = await supabase
     .from('quote_requests')
-    .select(`${qreqSelect}, quotes:${quoteSelect.replace(/,\s*provider:providers\([^)]*\)/, '')}`)
+    .select(`${qreqSelect}, quotes(${quoteNestedSelect})`)
     .eq('provider_id', provider.id)
     .order('created_at', { ascending: false })
   if (error) throw error
-  return data as QuoteRequestRow[]
+  return data as unknown as QuoteRequestRow[]
 }
 
 export async function createQuote(input: {
