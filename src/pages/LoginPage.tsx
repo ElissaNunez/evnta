@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { LogIn, MailCheck } from 'lucide-react'
+import { KeyRound, LogIn, MailCheck } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
+import { supabase } from '@/lib/supabase'
 import { loginSchema, type LoginInput } from '@/lib/validations'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -22,13 +23,30 @@ export function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation() as { state?: { from?: string } }
   const [serverError, setServerError] = useState<string | null>(null)
+  const [infoMessage, setInfoMessage] = useState<string | null>(null)
+  const [sendingReset, setSendingReset] = useState(false)
+  const [isRecoveryMode, setIsRecoveryMode] = useState(false)
+  const [newPassword, setNewPassword] = useState('')
+  const [updatingPassword, setUpdatingPassword] = useState(false)
 
-  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<LoginInput>({
+  const { register, handleSubmit, getValues, formState: { errors, isSubmitting } } = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
   })
 
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event: string) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsRecoveryMode(true)
+        setServerError(null)
+        setInfoMessage(null)
+      }
+    })
+    return () => subscription.unsubscribe()
+  }, [])
+
   const onSubmit = async (values: LoginInput) => {
     setServerError(null)
+    setInfoMessage(null)
     try {
       const role = await signIn(values.email, values.password)
       navigate(location.state?.from ?? dashboardFor(role), { replace: true })
@@ -37,37 +55,117 @@ export function LoginPage() {
     }
   }
 
+  const handleForgotPassword = async () => {
+    setServerError(null)
+    setInfoMessage(null)
+    const email = getValues('email')?.trim()
+    if (!email || !email.includes('@')) {
+      setServerError('Escribe primero tu correo electrónico arriba para enviarte el enlace de recuperación.')
+      return
+    }
+    setSendingReset(true)
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/login`,
+      })
+      if (error) throw error
+      setInfoMessage('Te enviamos un enlace a tu correo para restablecer tu contraseña.')
+    } catch (e) {
+      setServerError((e as Error).message)
+    } finally {
+      setSendingReset(false)
+    }
+  }
+
+  const handleUpdatePassword = async (e: FormEvent) => {
+    e.preventDefault()
+    setServerError(null)
+    if (newPassword.length < 6) {
+      setServerError('La nueva contraseña debe tener al menos 6 caracteres.')
+      return
+    }
+    setUpdatingPassword(true)
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword })
+      if (error) throw error
+      setIsRecoveryMode(false)
+      setNewPassword('')
+      setInfoMessage('¡Contraseña actualizada! Ya puedes iniciar sesión con tu nueva clave.')
+    } catch (e) {
+      setServerError((e as Error).message)
+    } finally {
+      setUpdatingPassword(false)
+    }
+  }
+
   return (
     <div className="mx-auto flex max-w-md flex-col items-center px-4 py-14">
       <Logo className="mb-6 h-12" />
       <Card className="w-full bg-white/90">
         <CardHeader>
-          <CardTitle className="text-2xl">Iniciar sesión</CardTitle>
-          <CardDescription>Accede a tu panel de eventos o proveedor</CardDescription>
+          <CardTitle className="text-2xl">
+            {isRecoveryMode ? 'Nueva contraseña' : 'Iniciar sesión'}
+          </CardTitle>
+          <CardDescription>
+            {isRecoveryMode
+              ? 'Escribe tu nueva contraseña para recuperar el acceso'
+              : 'Accede a tu panel de eventos o proveedor'}
+          </CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-            <div className="space-y-1.5">
-              <Label htmlFor="email">Correo electrónico</Label>
-              <Input id="email" type="email" autoComplete="email" placeholder="tu@correo.com" {...register('email')} />
-              {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="password">Contraseña</Label>
-              <Input id="password" type="password" autoComplete="current-password" {...register('password')} />
-              {errors.password && <p className="text-xs text-destructive">{errors.password.message}</p>}
-            </div>
-            {serverError && <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{serverError}</p>}
-            <Button type="submit" disabled={isSubmitting} className="w-full evnta-gradient-bg border-0 text-white hover:opacity-90">
-              {isSubmitting ? 'Entrando…' : <><LogIn className="mr-2 h-4 w-4" /> Entrar</>}
-            </Button>
-          </form>
-          <div className="mt-4 flex items-center justify-between text-sm">
-            <Link to="/registro" className="text-evnta-600 hover:underline">Crear cuenta</Link>
-            <Link to="/registro" className="text-muted-foreground hover:text-evnta-600">
-              ¿Olvidaste tu contraseña? Recupérala desde el correo de confirmación de Supabase.
-            </Link>
-          </div>
+          {isRecoveryMode ? (
+            <form onSubmit={handleUpdatePassword} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="new-password">Nueva contraseña</Label>
+                <Input
+                  id="new-password"
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="Mínimo 6 caracteres"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                />
+              </div>
+              {serverError && <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{serverError}</p>}
+              <Button type="submit" disabled={updatingPassword} className="w-full evnta-gradient-bg border-0 text-white hover:opacity-90">
+                {updatingPassword ? 'Guardando…' : <><KeyRound className="mr-2 h-4 w-4" /> Guardar contraseña</>}
+              </Button>
+            </form>
+          ) : (
+            <>
+              <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+                <div className="space-y-1.5">
+                  <Label htmlFor="email">Correo electrónico</Label>
+                  <Input id="email" type="email" autoComplete="email" placeholder="tu@correo.com" {...register('email')} />
+                  {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
+                </div>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="password">Contraseña</Label>
+                    <button
+                      type="button"
+                      onClick={handleForgotPassword}
+                      disabled={sendingReset}
+                      className="text-xs text-muted-foreground hover:text-evnta-600 hover:underline"
+                    >
+                      {sendingReset ? 'Enviando…' : '¿Olvidaste tu contraseña?'}
+                    </button>
+                  </div>
+                  <Input id="password" type="password" autoComplete="current-password" {...register('password')} />
+                  {errors.password && <p className="text-xs text-destructive">{errors.password.message}</p>}
+                </div>
+                {serverError && <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{serverError}</p>}
+                {infoMessage && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{infoMessage}</p>}
+                <Button type="submit" disabled={isSubmitting} className="w-full evnta-gradient-bg border-0 text-white hover:opacity-90">
+                  {isSubmitting ? 'Entrando…' : <><LogIn className="mr-2 h-4 w-4" /> Entrar</>}
+                </Button>
+              </form>
+              <div className="mt-4 text-center text-sm">
+                <span className="text-muted-foreground">¿Aún no tienes cuenta? </span>
+                <Link to="/registro" className="text-evnta-600 font-medium hover:underline">Crear cuenta</Link>
+              </div>
+            </>
+          )}
         </CardContent>
       </Card>
       <p className="mt-6 flex items-center gap-2 text-xs text-muted-foreground">
