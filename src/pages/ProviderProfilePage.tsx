@@ -89,7 +89,7 @@ export function ProviderProfilePage() {
     } catch (e) { toast.error((e as Error).message) }
   }
 
-  const onRequestQuote = async () => {
+    const onRequestQuote = async () => {
     if (!provider) return
     setSending(true)
     try {
@@ -97,8 +97,19 @@ export function ProviderProfilePage() {
       toast.success('Solicitud enviada. El proveedor te responderá con una cotización.')
       setQuoteDialogOpen(false)
       navigate(`/evento/${selectedEvent}/cotizaciones`)
-    } catch (e) { toast.error((e as Error).message) }
-    finally { setSending(false) }
+    } catch (e) {
+      const err = e as { code?: string; message?: string }
+      if (err.code === '23505' || err.message?.includes('quote_requests_active_unique_idx') || err.message?.includes('duplicate key')) {
+        toast.success('Ya tienes una cotización activa con este proveedor para este evento.')
+        setQuoteDialogOpen(false)
+        navigate(`/evento/${selectedEvent}/cotizaciones`)
+      } else {
+        toast.error(err.message || 'No se pudo enviar la solicitud')
+      }
+    } finally {
+      setSending(false)
+    }
+
   }
 
   const quoteButton = user?.role === 'cliente' && provider && (
