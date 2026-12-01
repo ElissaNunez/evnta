@@ -66,22 +66,29 @@ export function AvailabilityPage() {
             description="Tu agenda está completamente disponible para nuevos contratos." />
         ) : (
           <div className="space-y-2">
-            {blocked.map(d => (
-              <Card key={d.date} className="bg-white/90">
-                <CardContent className="flex items-center justify-between gap-3 p-4">
-                  <div>
-                    <p className="font-medium">{formatDate(d.date)}</p>
-                    {d.reason && <p className="text-xs text-muted-foreground">{d.reason}</p>}
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <Badge variant="secondary" className="bg-red-50 text-red-600">No disponible</Badge>
-                    <Button size="sm" variant="outline" onClick={async () => { await unblock(d.date); toast.success('Fecha liberada') }}>
-                      Liberar
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+            {blocked.map(d => {
+              const isContractLock = d.reason?.startsWith('Contrato ')
+              return (
+                <Card key={d.date} className="bg-white/90">
+                  <CardContent className="flex items-center justify-between gap-3 p-4">
+                    <div>
+                      <p className="font-medium">{formatDate(d.date)}</p>
+                      {d.reason && <p className="text-xs text-muted-foreground">{d.reason}</p>}
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <Badge variant="secondary" className="bg-red-50 text-red-600">No disponible</Badge>
+                      {isContractLock ? (
+                        <span className="text-xs text-muted-foreground">Reservado por contrato</span>
+                      ) : (
+                        <Button size="sm" variant="outline" onClick={async () => { await unblock(d.date); toast.success('Fecha liberada') }}>
+                          Liberar
+                        </Button>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              )
+            })}
           </div>
         )}
       </div>
