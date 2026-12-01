@@ -29,7 +29,7 @@ export function LoginPage() {
   const [newPassword, setNewPassword] = useState('')
   const [updatingPassword, setUpdatingPassword] = useState(false)
 
-  const { register, handleSubmit, getValues, reset, formState: { errors, isSubmitting } } = useForm<LoginInput>({
+  const { register, handleSubmit, getValues, formState: { errors, isSubmitting } } = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
   })
 
@@ -86,12 +86,18 @@ export function LoginPage() {
     }
     setUpdatingPassword(true)
     try {
-      const { error } = await supabase.auth.updateUser({ password: newPassword })
+      const { data, error } = await supabase.auth.updateUser({ password: newPassword })
       if (error) throw error
-      reset({ email: '', password: '' })
-      setIsRecoveryMode(false)
-      setNewPassword('')
-      setInfoMessage('¡Contraseña actualizada! Ya puedes iniciar sesión con tu nueva clave.')
+      let role = (data.user?.user_metadata?.role as string) ?? 'cliente'
+      if (data.user?.id) {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', data.user.id)
+          .single()
+        if (profile?.role) role = profile.role
+      }
+      navigate(dashboardFor(role), { replace: true })
     } catch (e) {
       setServerError((e as Error).message)
     } finally {
@@ -109,7 +115,7 @@ export function LoginPage() {
           </CardTitle>
           <CardDescription>
             {isRecoveryMode
-              ? 'Escribe tu nueva contraseña para recuperar el acceso'
+              ? 'Escribe tu nueva contraseña para acceder a tu panel'
               : 'Accede a tu panel de eventos o proveedor'}
           </CardDescription>
         </CardHeader>
@@ -130,7 +136,7 @@ export function LoginPage() {
               </div>
               {serverError && <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{serverError}</p>}
               <Button type="submit" disabled={updatingPassword} className="w-full evnta-gradient-bg border-0 text-white hover:opacity-90">
-                {updatingPassword ? 'Guardando…' : <><KeyRound className="mr-2 h-4 w-4" /> Guardar contraseña</>}
+                {updatingPassword ? 'Guardando…' : <><KeyRound className="mr-2 h-4 w-4" /> Guardar y entrar</>}
               </Button>
             </form>
           ) : (
