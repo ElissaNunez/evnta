@@ -29,7 +29,7 @@ export function LoginPage() {
   const [newPassword, setNewPassword] = useState('')
   const [updatingPassword, setUpdatingPassword] = useState(false)
 
-  const { register, handleSubmit, getValues, formState: { errors, isSubmitting } } = useForm<LoginInput>({
+  const { register, handleSubmit, getValues, reset, formState: { errors, isSubmitting } } = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
   })
 
@@ -88,6 +88,7 @@ export function LoginPage() {
     try {
       const { error } = await supabase.auth.updateUser({ password: newPassword })
       if (error) throw error
+      reset({ email: '', password: '' })
       setIsRecoveryMode(false)
       setNewPassword('')
       setInfoMessage('¡Contraseña actualizada! Ya puedes iniciar sesión con tu nueva clave.')
@@ -114,11 +115,12 @@ export function LoginPage() {
         </CardHeader>
         <CardContent>
           {isRecoveryMode ? (
-            <form onSubmit={handleUpdatePassword} className="space-y-4">
+            <form key="recovery-form" onSubmit={handleUpdatePassword} className="space-y-4">
               <div className="space-y-1.5">
                 <Label htmlFor="new-password">Nueva contraseña</Label>
                 <Input
                   id="new-password"
+                  name="new-password"
                   type="password"
                   autoComplete="new-password"
                   placeholder="Mínimo 6 caracteres"
@@ -133,7 +135,7 @@ export function LoginPage() {
             </form>
           ) : (
             <>
-              <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+              <form key="login-form" onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
                 <div className="space-y-1.5">
                   <Label htmlFor="email">Correo electrónico</Label>
                   <Input id="email" type="email" autoComplete="email" placeholder="tu@correo.com" {...register('email')} />
