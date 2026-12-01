@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Link, useParams } from 'react-router-dom'
+import { useNavigate, Link, useParams } from 'react-router-dom'
 import { Star, BadgeCheck, MapPin, Globe, Instagram, Phone, Mail, Heart, FileText, MessageSquareReply } from 'lucide-react'
 import { toast } from 'sonner'
 import { getProviderPublic, getProviderSubcategories, getProviderContact } from '@/services/providers'
@@ -13,17 +12,14 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { supabase } from '@/lib/supabase'
 import { requestQuote } from '@/services/quotes'
 import { getProviderReviews, respondToReview } from '@/services/reviews'
-import type { ReviewRow } from '@/types'
+import type { ReviewRow, ProviderPublic } from '@/types'
 import { Textarea } from '@/components/ui/textarea'
-import { formatDate } from '@/lib/utils'
+import { formatDate, initials } from '@/lib/utils'
 import { getMyEvents } from '@/services/events'
-import { Button } from '@/components/ui/button'
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
-import { initials } from '@/lib/utils'
-import type { ProviderPublic } from '@/types'
 
 export function ProviderProfilePage() {
   const { id } = useParams<{ id: string }>()
@@ -34,6 +30,7 @@ export function ProviderProfilePage() {
   const [isFavorite, setIsFavorite] = useState(false)
   const [myEvents, setMyEvents] = useState<{ id: string; event_name: string; event_date: string; status: string }[]>([])
   const [selectedEvent, setSelectedEvent] = useState('')
+  const [isDateBlocked, setIsDateBlocked] = useState(false)
   const [quoteMessage, setQuoteMessage] = useState('')
   const [quoteDialogOpen, setQuoteDialogOpen] = useState(false)
   const [sending, setSending] = useState(false)
@@ -50,6 +47,26 @@ export function ProviderProfilePage() {
       getMyEvents().then(evs => setMyEvents(evs.filter(e => e.status === 'published' || e.status === 'draft')))
     }
   }, [user])
+
+  useEffect(() => {
+    if (!provider || !selectedEvent) {
+      setIsDateBlocked(false)
+      return
+    }
+    const ev = myEvents.find(e => e.id === selectedEvent)
+    if (!ev?.event_date) {
+      setIsDateBlocked(false)
+      return
+    }
+    supabase
+      .from('availability')
+      .select('status')
+      .eq('provider_id', provider.id)
+      .eq('date', ev.event_date)
+      .eq('status', 'blocked')
+      .maybeSingle()
+      .then(({ data }) => setIsDateBlocked(!!data))
+  }, [provider, selectedEvent, myEvents])
 
   useEffect(() => {
     if (!id) return
@@ -89,8 +106,8 @@ export function ProviderProfilePage() {
     } catch (e) { toast.error((e as Error).message) }
   }
 
-    const onRequestQuote = async () => {
-    if (!provider) return
+  const onRequestQuote = async () => {
+    if (!provider || isDateBlocked) return
     setSending(true)
     try {
       await requestQuote({ event_id: selectedEvent, provider_id: provider.id, message: quoteMessage || undefined })
@@ -109,7 +126,6 @@ export function ProviderProfilePage() {
     } finally {
       setSending(false)
     }
-
   }
 
   const quoteButton = user?.role === 'cliente' && provider && (
@@ -131,6 +147,11 @@ export function ProviderProfilePage() {
                 <option value="">Selecciona un evento…</option>
                 {myEvents.map(e => <option key={e.id} value={e.id}>{e.event_name}</option>)}
               </select>
+              {isDateBlocked && (
+                <p className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-600">
+                  Este proveedor no tiene disponibilidad para la fecha de este evento.
+                </p>
+              )}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="msg">Mensaje (opcional)</Label>
@@ -141,7 +162,7 @@ export function ProviderProfilePage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setQuoteDialogOpen(false)}>Cancelar</Button>
-            <Button disabled={sending || !selectedEvent} onClick={onRequestQuote} className="evnta-gradient-bg border-0 text-white hover:opacity-90">
+            <Button disabled={sending || !selectedEvent || isDateBlocked} onClick={onRequestQuote} className="evnta-gradient-bg border-0 text-white hover:opacity-90">
               {sending ? 'Enviando…' : 'Enviar solicitud'}
             </Button>
           </DialogFooter>
@@ -259,7 +280,7 @@ export function ProviderProfilePage() {
               </a>
             )}
             {provider.instagram && (
-              <a href={`https://instagram.com/${provider.instagram.replace('@', '')}`} target="_blank" rel="noreferrer" className="mt-2 flex items-center gap-2 text-sm text-evnta-600 hover:underline">
+              <a href={`https://instagram.com{provider.instagram.replace('@', '')}`} target="_blank" rel="noreferrer" className="mt-2 flex items-center gap-2 text-sm text-evnta-600 hover:underline">
                 <Instagram className="h-4 w-4" /> {provider.instagram}
               </a>
             )}
